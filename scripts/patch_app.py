@@ -1,6 +1,7 @@
 """Apply the Coder rebrand to a freshly decoded apktool project (work/)."""
 import glob
 import os
+import stat
 
 W = os.environ.get("WORK", "work")
 OLD = "com.aissistant.app"
@@ -13,6 +14,12 @@ def read(p):
 
 def write(p, s):
     open(p, "w", encoding="utf-8").write(s)
+
+
+def replace_once(path, old, new):
+    s = read(path)
+    assert old in s, f"pattern not found in {path}: {old!r}"
+    write(path, s.replace(old, new, 1))
 
 
 # ---- 1) manifest: package + authority; class names stay com.aissistant.app.* ----
@@ -74,6 +81,7 @@ for field, old, new in repl:
     anchor = f"iput p1, p0, Lcom/aissistant/app/ui/theme/AppTheme$ThemePalette;->{field}:I"
     k = s.find(anchor, i)
     assert k > pos, field
+    # find the const p1 line just above this iput (same dark block)
     c = s.rfind(f"const p1, {old}", i, k)
     assert c > 0, f"{field}: {old} not found before iput"
     s = s[:c] + f"const p1, {new}" + s[c + len(f"const p1, {old}"):]
@@ -104,5 +112,131 @@ for p in glob.glob(f"{W}/res/values*/strings.xml"):
         s = s[:a] + '<string name="app_name">Coder' + s[b:]
         write(p, s)
         print("app_name ok:", p)
+
+# ---- 7) redesigned Settings screen: new strings + delegate to CoderSettings ----
+CODER_STRINGS_EN = {
+    "coder_models_providers": "Models &amp; providers",
+    "coder_system_status": "System status",
+    "coder_providers_count": "%1$d providers",
+    "coder_theme": "Theme",
+    "coder_accent_color": "Accent color",
+    "coder_language": "Language",
+    "coder_thinking": "Thinking",
+    "coder_timeout": "Timeout",
+    "coder_temperature": "Temperature",
+    "coder_run_safe": "Run safe commands",
+    "coder_auto_switch": "Auto-switch model",
+    "coder_section_agent": "Agent",
+    "coder_section_fast_ui": "Fast UI Accelerator",
+    "coder_enable_accel": "Enable accelerator",
+    "coder_base_url": "Base URL",
+    "coder_model": "Model",
+    "coder_api_key": "API key",
+    "coder_test_connection": "Test connection",
+    "coder_custom_instructions": "Custom instructions",
+    "coder_reference_history": "Reference chat history",
+    "coder_section_privacy": "Privacy &amp; storage",
+    "coder_password_open": "Password on app open",
+    "coder_clean_storage": "Clean storage",
+    "coder_value_not_set": "Not set",
+    "coder_seconds": "%1$d s",
+    "coder_desc_haptics": "Vibrate on taps and actions.",
+    "coder_desc_auto_switch": "Use the next enabled model when connection fails.",
+    "coder_desc_fast_ui": "Speed up app navigation with a structured UI endpoint.",
+    "coder_desc_app_lock": "Ask for your password when the app opens.",
+    "coder_test_prompt": "Tap to test",
+    "coder_timeout_hint": "Enter a whole number from 20 to 1800 seconds.",
+    "coder_temp_hint": "Enter a whole number from 0 to 100.",
+    "coder_err_timeout": "Enter a number from 20 to 1800.",
+    "coder_err_temperature": "Enter a number from 0 to 100.",
+    "coder_err_url": "Enter a valid http:// or https:// URL.",
+    "coder_err_required": "This field is required.",
+    "coder_err_apikey": "API key cannot contain spaces.",
+    "coder_err_long": "Maximum 4000 characters.",
+    "coder_color_emerald": "Mint",
+    "coder_color_slate": "Slate",
+    "coder_color_indigo": "Indigo",
+    "coder_color_amber": "Amber",
+    "coder_color_rose": "Rose",
+    "coder_color_violet": "Violet",
+}
+CODER_STRINGS_IN = {
+    "coder_models_providers": "Model &amp; penyedia",
+    "coder_system_status": "Status sistem",
+    "coder_providers_count": "%1$d penyedia",
+    "coder_theme": "Tema",
+    "coder_accent_color": "Warna aksen",
+    "coder_language": "Bahasa",
+    "coder_thinking": "Thinking",
+    "coder_timeout": "Timeout",
+    "coder_temperature": "Temperature",
+    "coder_run_safe": "Jalankan perintah aman",
+    "coder_auto_switch": "Ganti model otomatis",
+    "coder_section_agent": "Agen",
+    "coder_section_fast_ui": "Akselerator UI Cepat",
+    "coder_enable_accel": "Aktifkan akselerator",
+    "coder_base_url": "Base URL",
+    "coder_model": "Model",
+    "coder_api_key": "Kunci API",
+    "coder_test_connection": "Uji koneksi",
+    "coder_custom_instructions": "Instruksi khusus",
+    "coder_reference_history": "Riwayat obrolan referensi",
+    "coder_section_privacy": "Privasi &amp; penyimpanan",
+    "coder_password_open": "Kata sandi saat buka app",
+    "coder_clean_storage": "Bersihkan penyimpanan",
+    "coder_value_not_set": "Belum diatur",
+    "coder_seconds": "%1$d dtk",
+    "coder_desc_haptics": "Bergetar saat disentuh dan saat aksi.",
+    "coder_desc_auto_switch": "Pakai model aktif berikutnya saat koneksi gagal.",
+    "coder_desc_fast_ui": "Percepat navigasi app dengan endpoint UI terstruktur.",
+    "coder_desc_app_lock": "Minta kata sandi saat app dibuka.",
+    "coder_test_prompt": "Ketuk untuk uji",
+    "coder_timeout_hint": "Masukkan angka bulat 20 sampai 1800 detik.",
+    "coder_temp_hint": "Masukkan angka bulat 0 sampai 100.",
+    "coder_err_timeout": "Masukkan angka 20 sampai 1800.",
+    "coder_err_temperature": "Masukkan angka 0 sampai 100.",
+    "coder_err_url": "Masukkan URL http:// atau https:// yang valid.",
+    "coder_err_required": "Kolom ini wajib diisi.",
+    "coder_err_apikey": "Kunci API tidak boleh berisi spasi.",
+    "coder_err_long": "Maksimal 4000 karakter.",
+    "coder_color_emerald": "Mint",
+    "coder_color_slate": "Slate",
+    "coder_color_indigo": "Indigo",
+    "coder_color_amber": "Amber",
+    "coder_color_rose": "Rose",
+    "coder_color_violet": "Violet",
+}
+
+
+def insert_strings(path, table):
+    s = read(path)
+    add = []
+    for name, val in table.items():
+        if f'name="{name}"' in s:
+            continue
+        add.append(f'    <string name="{name}">{val}</string>')
+    if add:
+        s = s.replace("</resources>", "\n".join(add) + "\n</resources>", 1)
+        write(path, s)
+    return len(add)
+
+
+print("strings added:", insert_strings(f"{W}/res/values/strings.xml", CODER_STRINGS_EN),
+      insert_strings(f"{W}/res/values-in/strings.xml", CODER_STRINGS_IN))
+
+# Replace the old card-based showSettings() with a delegate to the new screen.
+mp = f"{W}/smali/com/aissistant/app/MainActivity.smali"
+s = read(mp)
+start = s.find(".method private showSettings()V")
+assert start > 0
+end = s.find(".end method", start)
+assert end > 0
+new_method = (".method private showSettings()V\n"
+              "    .locals 1\n"
+              "    invoke-static {p0}, Lcom/aissistant/app/CoderSettings;->show(Ljava/lang/Object;)V\n"
+              "    return-void\n")
+s = s[:start] + new_method + s[end:]
+write(mp, s)
+print("showSettings delegated to CoderSettings")
 
 print("patch done")
