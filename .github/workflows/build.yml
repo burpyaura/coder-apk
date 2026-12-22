@@ -63,7 +63,12 @@ jobs:
       - name: Generate icons
         run: python scripts/make_icons.py
 
-      - name: Compile new Settings screen
+      - name: Fetch proot native libs
+        run: |
+          python3 scripts/fetch_proot.py work/lib/arm64-v8a
+          ls -l work/lib/arm64-v8a
+
+      - name: Compile new Settings screen and Coder Mode
         run: |
           mkdir -p build/classes build/dex
           javac -source 8 -target 8 -cp tools/android.jar -d build/classes \
@@ -71,9 +76,11 @@ jobs:
             stubs/com/aissistant/app/ui/theme/AppTheme.java \
             stubs/com/aissistant/app/ui/render/AppSheetDialog.java \
             stubs/com/aissistant/app/execution/FastUiDriver.java \
-            src/com/aissistant/app/CoderSettings.java
+            src/com/aissistant/app/CoderSettings.java \
+            src/com/aissistant/app/CoderLinux.java \
+            src/com/aissistant/app/CoderMode.java
           java -cp tools/r8.jar com.android.tools.r8.D8 --min-api 26 --lib tools/android.jar \
-            --output build/dex build/classes/com/aissistant/app/CoderSettings*.class
+            --output build/dex build/classes/com/aissistant/app/*.class
           mv build/dex/classes.dex build/dex/classes2.dex
           ls -l build/dex
 
@@ -96,6 +103,10 @@ jobs:
           grep -q 'package="com.shadowplay.app"' /tmp/chk/AndroidManifest.xml
           grep -q 'name="app_name">Coder<' /tmp/chk/res/values/strings.xml
           grep -q 'name="coder_theme"' /tmp/chk/res/values/public.xml
+          grep -q 'targetSdkVersion: 30' /tmp/chk/apktool.yml
+          for f in libproot.so libproot_loader.so libtalloc.so libandroid-shmem.so; do
+            unzip -l out/Coder-mint.apk | grep -q "lib/arm64-v8a/$f"
+          done
           unzip -l out/Coder-mint.apk | grep -q 'classes2.dex'
           unzip -l out/Coder-mint.apk | grep -q 'assets/fonts/figtree.ttf'
           echo "verification ok"
