@@ -239,4 +239,69 @@ s = s[:start] + new_method + s[end:]
 write(mp, s)
 print("showSettings delegated to CoderSettings")
 
+# ---- 8) targetSdk 30 (required for Indus / PhonePe Appstore) ----
+apkyml = f"{W}/apktool.yml"
+s = read(apkyml)
+if "targetSdkVersion: 35" in s:
+    s = s.replace("targetSdkVersion: 35", "targetSdkVersion: 30")
+    write(apkyml, s)
+assert "targetSdkVersion: 30" in read(apkyml)
+print("targetSdk 30 ok")
+
+# ---- 9) Coder Mode smali hooks (drawer tabs, startup tab, back key) ----
+mp = f"{W}/smali/com/aissistant/app/MainActivity.smali"
+s = read(mp)
+
+# 9a) remember last tab: after initial showChat() in onCreate
+if "CoderMode;->onStart" not in s:
+    a = s.find(".method protected onCreate(")
+    assert a > 0
+    b = s.find(".end method", a)
+    assert b > 0
+    block = s[a:b]
+    needle = "invoke-direct {p0}, Lcom/aissistant/app/MainActivity;->showChat()V"
+    k = block.find(needle)
+    assert k > 0, "showChat in onCreate not found"
+    end = k + len(needle)
+    hook = ("\n\n    invoke-static {p0}, Lcom/aissistant/app/CoderMode;->onStart(Landroid/app/Activity;)V")
+    s = s[:a + end] + hook + s[a + end:]
+    print("onCreate hook ok")
+
+# 9b) back key: CoderMode handles back when screen == 5
+if "CoderMode;->onBack" not in s:
+    a = s.find(".method public onBackPressed()V")
+    assert a > 0
+    b = s.find(".end method", a)
+    block = s[a:b]
+    needle = "iget v0, p0, Lcom/aissistant/app/MainActivity;->screen:I"
+    k = block.find(needle)
+    assert k > 0, "screen read in onBackPressed not found"
+    hook = ("invoke-static {p0}, Lcom/aissistant/app/CoderMode;->onBack(Landroid/app/Activity;)Z\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :cond_coder_back\n\n"
+            "    return-void\n\n"
+            "    :cond_coder_back\n\n    ")
+    pos = a + k
+    s = s[:pos] + hook + s[pos:]
+    print("onBackPressed hook ok")
+
+# 9c) drawer tabs: insert Chat / Coder tabs at top of the drawer column
+if "CoderMode;->attachDrawer" not in s:
+    a = s.find(".method private openSessionDrawer()V")
+    assert a > 0
+    b = s.find(".end method", a)
+    block = s[a:b]
+    needle = "const/16 v0, 0x154"
+    k = block.find(needle)
+    assert k > 0, "drawer popup anchor not found"
+    # v2 = popup root (keep it), v0/v1 are free here; move the column (v28) to v1
+    hook = ("move-object/from16 v0, v13\n\n"
+            "    move-object/from16 v1, v28\n\n"
+            "    invoke-static {v0, v2, v1}, Lcom/aissistant/app/CoderMode;->attachDrawer(Landroid/app/Activity;Landroid/view/ViewGroup;Landroid/view/ViewGroup;)V\n\n    ")
+    pos = a + k
+    s = s[:pos] + hook + s[pos:]
+    print("drawer tabs hook ok")
+
+write(mp, s)
+
 print("patch done")
