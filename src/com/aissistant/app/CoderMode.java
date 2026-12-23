@@ -121,7 +121,7 @@ public final class CoderMode {
             init();
             LinearLayout tabs = new LinearLayout(C);
             tabs.setOrientation(LinearLayout.HORIZONTAL);
-            tabs.setGravity(Gravity.BOTTOM);
+            tabs.setGravity(Gravity.CENTER_VERTICAL);
             int sbh = 0;
             try {
                 int id = C.getResources().getIdentifier("status_bar_height", "dimen", "android");
@@ -130,7 +130,7 @@ public final class CoderMode {
                 }
             } catch (Throwable ignored) {
             }
-            tabs.setPadding(dp(20), sbh + dp(10), dp(20), dp(2));
+            tabs.setPadding(dp(20), sbh + dp(10), dp(20), dp(6));
             tabs.setBackgroundColor(P.bg);
 
             String last = prefs().getString("last_tab", "chat");
@@ -154,11 +154,20 @@ public final class CoderMode {
                     });
             LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp1.setMarginEnd(dp(20));
+            lp1.setMarginEnd(dp(8));
             tabs.addView(chatTab, lp1);
             tabs.addView(coderTab, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             column.addView(tabs, 0);
+            // The original drawer header already pads for the status bar; trim it
+            // because the tab bar above it now clears the status bar.
+            if (column.getChildCount() > 1) {
+                View hdr = column.getChildAt(1);
+                if (hdr instanceof ViewGroup) {
+                    ViewGroup g = (ViewGroup) hdr;
+                    g.setPadding(g.getPaddingLeft(), dp(4), g.getPaddingRight(), g.getPaddingBottom());
+                }
+            }
         } catch (Throwable e) {
             Log.w(TAG, "attachDrawer failed", e);
         }
@@ -166,20 +175,23 @@ public final class CoderMode {
 
     private static LinearLayout tabView(String label, boolean selected, View.OnClickListener click) {
         LinearLayout t = new LinearLayout(C);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setGravity(Gravity.CENTER_HORIZONTAL);
-        t.setPadding(dp(4), dp(8), dp(4), dp(4));
+        t.setOrientation(LinearLayout.HORIZONTAL);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(16), dp(8), dp(16), dp(8));
+        t.setMinimumHeight(dp(36));
         t.setClickable(true);
-        t.setBackground(ripple());
+        if (selected) {
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(ACCENT);
+            g.setCornerRadius(dp(18));
+            t.setBackground(g);
+        } else {
+            t.setBackground(ripple());
+        }
         t.setContentDescription(label);
-        TextView tv = tx(label, 15f, selected ? ACCENT : SEC, selected);
+        TextView tv = tx(label, 14f, selected ? ONACC : SEC, selected);
         tv.setSingleLine(true);
         t.addView(tv);
-        View line = new View(C);
-        line.setBackgroundColor(selected ? ACCENT : 0x00000000);
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(dp(30), dp(2));
-        llp.topMargin = dp(6);
-        t.addView(line, llp);
         t.setOnClickListener(click);
         return t;
     }
@@ -1216,6 +1228,9 @@ public final class CoderMode {
                         TextView tv = (TextView) k;
                         tv.setTextColor(FG);
                         tv.setTypeface(TFM);
+                    } else if (k instanceof android.widget.ImageView) {
+                        ((android.widget.ImageView) k)
+                                .setImageTintList(android.content.res.ColorStateList.valueOf(FG));
                     }
                 }
             } else {
@@ -1275,13 +1290,13 @@ public final class CoderMode {
         return (int) (v * C.getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    private static Object fget(Object o, String field) {
+    private static Object fget(Object o, String name) {
         try {
-            Field f = o.getClass().getDeclaredField(field);
+            Field f = o.getClass().getDeclaredField(name);
             f.setAccessible(true);
             return f.get(o);
         } catch (Exception e) {
-            throw new RuntimeException("CoderMode field " + field, e);
+            throw new RuntimeException("CoderMode field " + name, e);
         }
     }
 

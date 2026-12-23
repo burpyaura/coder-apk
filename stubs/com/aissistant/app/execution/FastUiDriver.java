@@ -9,10 +9,10 @@ public final class FastUiDriver {
     }
 
     public static final class TestResult {
-        public final boolean ok = false;
-        public final String servedModel = "";
-        public final long latencyMs = 0L;
-        public final String error = "";
+        public boolean ok;
+        public String servedModel;
+        public long latencyMs;
+        public String error;
     }
 
     public static TestResult testConnection(Config config, HttpTransport transport) { return null; }
